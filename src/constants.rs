@@ -54,7 +54,7 @@ pub const PLAYER_COLORS: [Color; 4] = [
 
 pub const PLAYER_NAMES: [&str; 4] = [
     "P1: Barbarossa",
-    "P2: Kaiserhecht",
+    "P2: Imperial Pike",
     "P3: Casimir",
     "P4: Rudolf",
 ];

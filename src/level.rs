@@ -92,12 +92,12 @@ impl Level {
         // two players must carry it together.
         let marker_socket_y = CHECKPOINT_1_Y + 70.0 - 36.0;
         carry_objects.push(
-            CarryObject::new(0, "1. Wehrhafte Ringmauer", 1, 120.0, 2650.0, 300.0, marker_socket_y)
+            CarryObject::new(0, "1. Defensive Ring Wall", 1, 120.0, 2650.0, 300.0, marker_socket_y)
                 .heavy(),
         );
         carry_objects.push(CarryObject::new(
             1,
-            "2. Kaiserwoog Teich",
+            "2. Kaiserwoog Pond",
             1,
             900.0,
             2650.0,
@@ -106,7 +106,7 @@ impl Level {
         ));
         carry_objects.push(CarryObject::new(
             2,
-            "3. Staufischer Hirschpark",
+            "3. Staufer Deer Park",
             1,
             460.0,
             2730.0,
@@ -153,11 +153,11 @@ impl Level {
         // Stone Foundation Blocks to position in Domus
         // Stone blocks are heavy: two players carry each one together.
         carry_objects.push(
-            CarryObject::new(3, "Domus Quader 25m Nord", 2, 140.0, 1670.0, 490.0, CHECKPOINT_2_Y + 45.0)
+            CarryObject::new(3, "Domus Block 25m North", 2, 140.0, 1670.0, 490.0, CHECKPOINT_2_Y + 45.0)
                 .heavy(),
         );
         carry_objects.push(
-            CarryObject::new(4, "Domus Quader 19m Süd", 2, 800.0, 1670.0, 570.0, CHECKPOINT_2_Y + 45.0)
+            CarryObject::new(4, "Domus Block 19m South", 2, 800.0, 1670.0, 570.0, CHECKPOINT_2_Y + 45.0)
                 .heavy(),
         );
 
@@ -198,7 +198,7 @@ impl Level {
         // Architectural Fragments (Chapel vs Domus building phases)
         carry_objects.push(CarryObject::new(
             5,
-            "Kapellen-Rundbogen (13. Jh.)",
+            "Chapel Round Arch (13th c.)",
             3,
             160.0,
             680.0,
@@ -207,7 +207,7 @@ impl Level {
         ));
         carry_objects.push(CarryObject::new(
             6,
-            "Staufer-Säule Friedrich II.",
+            "Staufer Column Frederick II",
             3,
             760.0,
             680.0,
