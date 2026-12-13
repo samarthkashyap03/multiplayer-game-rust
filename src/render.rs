@@ -149,15 +149,36 @@ pub fn render_world(
         let obj_sy = obj.y - camera_y;
         let color = if obj.is_placed {
             GREEN
-        } else if !obj.carried_by.is_empty() {
+        } else if obj.is_lifted() {
             GOLD_ACCENT
+        } else if !obj.carried_by.is_empty() {
+            // Heavy object held by one player: waiting for a partner.
+            Color::new(0.95, 0.60, 0.25, 1.0)
         } else {
             PARCHMENT
         };
 
+        // Carry ropes from each carrier's hands to the object.
+        for &pi in &obj.carried_by {
+            if let Some(p) = players.get(pi) {
+                draw_line(
+                    p.x + 15.0,
+                    p.y - camera_y + 20.0,
+                    obj.x + obj.width / 2.0,
+                    obj_sy + obj.height / 2.0,
+                    2.0,
+                    WOOD_LIGHT,
+                );
+            }
+        }
+
         draw_rectangle(obj.x, obj_sy, obj.width, obj.height, color);
         draw_rectangle_lines(obj.x, obj_sy, obj.width, obj.height, 2.0, BLACK);
         draw_text(&format!("#{}", obj.id + 1), obj.x + 8.0, obj_sy + 24.0, 18.0, BLACK);
+        if obj.is_heavy() && !obj.is_placed {
+            // "x2": this object needs two carriers.
+            draw_text("x2", obj.x + 20.0, obj_sy - 4.0, 16.0, GOLD_ACCENT);
+        }
     }
 
     // 7. Render Players
@@ -349,6 +370,12 @@ pub fn render_lobby(players: &[Player], links: &std::collections::HashMap<String
         } else {
             draw_text("Relay Link bereit", px + 20.0, py + 140.0, 16.0, GRAY);
             draw_text("(Tastatur-Modus aktiv)", px + 20.0, py + 165.0, 14.0, WHITE);
+            let keys = match i {
+                0 => "Tastatur: A/D W/S Leertaste E",
+                1 => "Tastatur: J/L I/K O (zum Beitreten)",
+                _ => "",
+            };
+            draw_text(keys, px + 20.0, py + 190.0, 14.0, GOLD_ACCENT);
         }
 
         // Controller hints

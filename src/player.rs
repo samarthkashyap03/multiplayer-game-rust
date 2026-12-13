@@ -2,8 +2,8 @@ use macroquad::color::Color;
 use macroquad::math::Rect;
 
 use crate::constants::{
-    CLIMB_SPEED, GRAVITY, JUMP_VELOCITY, MOVE_SPEED, PLAYER_COLORS, PLAYER_HEIGHT, PLAYER_NAMES,
-    PLAYER_WIDTH,
+    CLIMB_SPEED, GRAVITY, JUMP_VELOCITY, MAX_FALL_SPEED, MOVE_SPEED, PLAYER_COLORS, PLAYER_HEIGHT,
+    PLAYER_NAMES, PLAYER_WIDTH,
 };
 use crate::mechanisms::RopeAnchor;
 
@@ -110,22 +110,42 @@ impl Player {
         self.vy = 0.0;
     }
 
-    pub fn try_attach_to_rope(&mut self, ropes: &[RopeAnchor]) {
-        if self.is_climbing {
-            return;
+    /// Grabs a lowered rope the player is touching, but only when the player
+    /// wants to climb (`dir` < 0: up, > 0: down). Touching a rope alone does
+    /// nothing, so walking past a rope never pulls the player onto it.
+    ///
+    /// A player already standing at the top cannot grab the rope by pressing
+    /// up (that would snap them back onto the rope forever), and a player at
+    /// the bottom cannot grab it by pressing down. Returns true if grabbed.
+    pub fn try_grab_rope(&mut self, ropes: &[RopeAnchor], dir: f32) -> bool {
+        if self.is_climbing || dir == 0.0 {
+            return false;
         }
 
-        if let Some(rope) = ropes
-            .iter()
-            .find(|rope| rope.is_lowered && self.bounds().overlaps(&rope.rope_bounds()))
-        {
+        let bounds = self.bounds();
+        for rope in ropes {
+            if !rope.is_lowered || !bounds.overlaps(&rope.rope_bounds()) {
+                continue;
+            }
+            let top_y = rope.y - PLAYER_HEIGHT;
+            let bottom_y = (rope.y + rope.length - PLAYER_HEIGHT).max(top_y);
+            if dir < 0.0 && self.y <= top_y + 1.0 {
+                continue; // already at the top
+            }
+            if dir > 0.0 && self.y >= bottom_y - 1.0 {
+                continue; // already at the bottom
+            }
+
             self.x = rope.x - PLAYER_WIDTH / 2.0;
+            self.y = self.y.clamp(top_y, bottom_y);
             self.vx = 0.0;
             self.vy = 0.0;
             self.on_ground = false;
             self.is_climbing = true;
             self.climbing_rope_id = Some(rope.id);
+            return true;
         }
+        false
     }
 
     pub fn update_physics(&mut self, dt: f32, platforms: &[Rect], ropes: &[RopeAnchor]) {
@@ -143,10 +163,7 @@ impl Player {
         }
 
         // Apply gravity
-        self.vy += GRAVITY * dt;
-        if self.vy > 800.0 {
-            self.vy = 800.0;
-        }
+        self.vy = (self.vy + GRAVITY * dt).min(MAX_FALL_SPEED);
 
         // Horizontal movement & collision
         self.x += self.vx * dt;
@@ -177,6 +194,16 @@ impl Player {
         }
 
         for platform in platforms {
+            // The rope hangs through a gap in its own anchor ledge, so that
+            // ledge is neither a ceiling (climbing up) nor a floor (climbing
+            // down from the top) for the climber.
+            let is_anchor_ledge = (platform.y - rope.y).abs() < 1.0
+                && rope.x >= platform.x
+                && rope.x <= platform.x + platform.w;
+            if is_anchor_ledge {
+                continue;
+            }
+
             let overlaps_horizontally =
                 self.x + PLAYER_WIDTH > platform.x && self.x < platform.x + platform.w;
             if !overlaps_horizontally {
@@ -304,6 +331,62 @@ mod tests {
         assert_eq!(player.y, 120.0);
         assert!(player.is_climbing);
         assert_eq!(player.vy, 0.0);
+    }
+
+    fn test_rope() -> RopeAnchor {
+        RopeAnchor {
+            id: 0,
+            x: 500.0,
+            y: 100.0,
+            length: 200.0,
+            is_lowered: true,
+            activated_by: None,
+        }
+    }
+
+    #[test]
+    fn player_grabs_lowered_rope_when_climbing_up() {
+        let mut player = Player::new(0, "p1", 490.0, 200.0);
+
+        assert!(player.try_grab_rope(&[test_rope()], -1.0));
+        assert!(player.is_climbing);
+        assert_eq!(player.climbing_rope_id, Some(0));
+        assert_eq!(player.x, 500.0 - PLAYER_WIDTH / 2.0);
+    }
+
+    #[test]
+    fn touching_rope_without_climb_input_does_not_grab() {
+        let mut player = Player::new(0, "p1", 490.0, 200.0);
+
+        assert!(!player.try_grab_rope(&[test_rope()], 0.0));
+        assert!(!player.is_climbing);
+    }
+
+    #[test]
+    fn player_does_not_attach_to_raised_rope() {
+        let mut rope = test_rope();
+        rope.is_lowered = false;
+        let mut player = Player::new(0, "p1", 490.0, 200.0);
+
+        assert!(!player.try_grab_rope(&[rope], -1.0));
+        assert!(!player.is_climbing);
+    }
+
+    #[test]
+    fn player_at_rope_top_is_not_pulled_back_onto_rope() {
+        // Standing on the anchor ledge, feet touching the top of the rope.
+        let mut player = Player::new(0, "p1", 485.0, 100.0 - PLAYER_HEIGHT);
+
+        assert!(!player.try_grab_rope(&[test_rope()], -1.0));
+        assert!(!player.is_climbing);
+    }
+
+    #[test]
+    fn player_at_rope_top_can_climb_down() {
+        let mut player = Player::new(0, "p1", 485.0, 100.0 - PLAYER_HEIGHT);
+
+        assert!(player.try_grab_rope(&[test_rope()], 1.0));
+        assert!(player.is_climbing);
     }
 
     #[test]

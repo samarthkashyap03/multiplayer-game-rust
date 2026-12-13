@@ -34,9 +34,9 @@ The game is structured as one continuous vertical climbing journey across three 
 
 ## 🤝 Cooperative Gameplay Mechanics
 
-- **Rope Assistance**: Players at designated anchors can lower ropes (`[Interact]`). Teammates below can grab the rope and climb upward (`[Up] / [Down]`).
-- **Shared Mechanisms (Dual Levers)**: Certain portcullises and gates require two players standing on Switch A and Switch B, holding the interaction button simultaneously for 1.2 seconds.
-- **Cooperative Carrying**: Heavy stone blocks and historical markers can be carried together across platforms to their target sockets.
+- **Rope Assistance**: A player at a rope anchor presses `[Interact]` to lower the rope. Teammates below hold `[Up]` to grab it and climb (`[Up] / [Down]`), and `[Jump]` lets go. A rope cannot be pulled up while a teammate is still on it. In Section 1 the rope-anchor terrace is too high to jump to: one lead climber takes the narrow wooden pegs on the right, then lowers the rope for the team.
+- **Shared Mechanisms (Dual Levers)**: Each gate has two levers far apart. Two players stand at Switch A and Switch B and hold `[Interact]` together for 1.2 seconds. Walking away or letting go releases the lever. A closed gate is solid; once open, the team climbs through it.
+- **Cooperative Carrying**: Hold `[Interact]` next to an object to carry it, and release to put it down (it falls to the ground). Light markers need one carrier. Heavy objects (marked `x2`: the wall stone and the Domus blocks) only move while two players hold them together; they move at a controlled speed and slow their carriers down.
 - **AI Helper Bots (Disconnect Protection)**: If a smartphone disconnects, a 5-second reconnection grace period begins. If connection is lost, an intelligent bot automatically takes over to follow waypoints, activate partner switches, and carry items so the team is never blocked. Control is immediately restored upon reconnection.
 
 ---
@@ -70,11 +70,16 @@ The game is also fully playable without smartphones using local keyboard input:
 
 | Action | Player 1 (Keyboard) | Player 2 (Keyboard) |
 | :--- | :--- | :--- |
+| **Join the game** | Always active | Press any P2 key |
 | **Move Left / Right** | `A` / `D` or `Left` / `Right` Arrows | `J` / `L` |
-| **Jump** | `Space` / `W` / `Up Arrow` | `I` |
-| **Interact / Rope / Lever** | `E` (Tap or Hold) | `K` (Tap or Hold) |
-| **Quiz Answer (Checkpoint)** | `1`, `2`, `3`, `4` or `A`, `B`, `X`, `Y` | Phone buttons or PC keys |
+| **Jump** | `Space`, `W` or `Up Arrow` | `I` |
+| **Grab rope / Climb up** | `W` or `Up Arrow` (hold) | `I` (hold) |
+| **Climb down** | `S` or `Down Arrow` (hold) | `K` (hold) |
+| **Interact (rope / lever / carry)** | `E` (tap for rope, hold for lever and carrying) | `O` |
+| **Quiz Answer (Checkpoint)** | `1`, `2`, `3`, `4` or `A`, `B`, `X`, `Y` | Phone buttons |
 | **Start / Confirm** | `Enter` or `Space` | `Menu` on controller |
+
+`W` / `Up` (and `I` for P2) grabs a rope when you stand at a lowered one, and jumps everywhere else.
 
 ---
 

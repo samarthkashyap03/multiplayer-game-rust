@@ -14,6 +14,19 @@ pub const JUMP_VELOCITY: f32 = -480.0;
 pub const CLIMB_SPEED: f32 = 170.0;
 pub const PLAYER_WIDTH: f32 = 30.0;
 pub const PLAYER_HEIGHT: f32 = 46.0;
+pub const MAX_FALL_SPEED: f32 = 800.0;
+
+// Cooperative carrying
+/// Players carrying a heavy object walk at this fraction of their normal speed.
+pub const HEAVY_CARRY_SPEED_FACTOR: f32 = 0.6;
+/// Highest horizontal speed of a heavy object following its two carriers (px/s).
+pub const HEAVY_OBJECT_SPEED: f32 = 160.0;
+/// Highest vertical speed of a heavy object following its carriers (px/s).
+pub const HEAVY_OBJECT_LIFT_SPEED: f32 = 700.0;
+/// A carrier whose centre is further than this from the object loses their grip (px).
+pub const CARRY_GRIP_RANGE: f32 = 110.0;
+/// Distance at which a carried object snaps into its target socket (px).
+pub const CARRY_SNAP_DISTANCE: f32 = 45.0;
 
 // Section checkpoints (Y-coordinates in descending world space)
 pub const SECTION_1_START_Y: f32 = 2900.0;

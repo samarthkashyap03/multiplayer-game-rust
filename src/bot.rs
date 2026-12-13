@@ -1,118 +1,211 @@
+//! Helper bots for disconnected players.
+//!
+//! A bot does not change the game state directly. It only decides which
+//! buttons to "hold" ([`Controls`]), exactly like a phone or keyboard, so it
+//! goes through the same rules as a human player.
+
+use macroquad::math::Rect;
+
+use crate::constants::{PLAYER_HEIGHT, PLAYER_WIDTH};
+use crate::input::Controls;
 use crate::level::Level;
 use crate::player::Player;
 
-pub fn update_bots(players: &mut [Player], level: &mut Level, current_section: usize, dt: f32) {
-    for i in 0..players.len() {
-        // Handle disconnect timer (5-second grace window only for players that were previously connected)
-        if !players[i].connected && !players[i].is_bot {
-            if let Some(ref mut timer) = players[i].disconnect_timer {
-                *timer -= dt;
-                if *timer <= 0.0 {
-                    players[i].is_bot = true;
-                    players[i].disconnect_timer = None;
-                }
-            }
+/// Counts down the reconnect grace period of disconnected players and hands
+/// their character to a bot when it runs out. Players that never connected
+/// have no timer and never get a bot.
+pub fn update_disconnect_timers(players: &mut [Player], dt: f32) {
+    for p in players.iter_mut() {
+        if p.connected || p.is_bot {
             continue;
         }
-
-        if !players[i].is_bot {
-            continue;
-        }
-
-        // Automated cooperative bot logic
-        let mut target_x = players[i].x;
-        let mut should_jump = false;
-        let mut should_interact = false;
-
-        // 1. Check if a human teammate is operating Switch A on a shared mechanism in current section
-        let mech_idx = (current_section - 1).min(level.mechanisms.len().saturating_sub(1));
-        if let Some(mech) = level.mechanisms.get(mech_idx) {
-            if !mech.is_open {
-                // If another player is at switch A, bot heads to switch B!
-                if mech.player_a.is_some() && mech.player_a != Some(i) {
-                    target_x = mech.switch_b.0;
-                    if (players[i].x - mech.switch_b.0).abs() < 25.0 {
-                        should_interact = true;
-                    }
-                } else if mech.player_b.is_some() && mech.player_b != Some(i) {
-                    target_x = mech.switch_a.0;
-                    if (players[i].x - mech.switch_a.0).abs() < 25.0 {
-                        should_interact = true;
-                    }
-                }
+        if let Some(timer) = p.disconnect_timer.as_mut() {
+            *timer -= dt;
+            if *timer <= 0.0 {
+                p.is_bot = true;
+                p.disconnect_timer = None;
             }
         }
+    }
+}
 
-        // 2. Check if a rope is lowered nearby and bot needs to climb
-        for rope in &level.ropes {
-            if rope.is_lowered {
-                let dx = (players[i].x - rope.x).abs();
-                if dx < 35.0 && players[i].y > rope.y && players[i].y < rope.y + rope.length + 30.0
-                {
-                    players[i].is_climbing = true;
-                    players[i].climbing_rope_id = Some(rope.id);
-                    players[i].climb(-1.0); // climb upward
-                }
-            }
+/// Decides what bot player `i` does this frame.
+pub fn bot_controls(players: &[Player], level: &Level, current_section: usize, i: usize) -> Controls {
+    let p = &players[i];
+    let mut c = Controls::default();
+    let center_x = p.x + PLAYER_WIDTH / 2.0;
+    let mut target_x: Option<f32> = None;
+
+    // 1. Help a teammate with this section's two-player lever.
+    let mech_idx = current_section
+        .saturating_sub(1)
+        .min(level.mechanisms.len().saturating_sub(1));
+    if let Some(mech) = level.mechanisms.get(mech_idx).filter(|m| !m.is_open) {
+        if p.holding_switch == Some(mech.id) {
+            c.interact = true; // keep holding until the gate opens
+            return c;
         }
-
-        // If climbing and reached the top of the rope, dismount
-        if players[i].is_climbing {
-            if let Some(rope_id) = players[i].climbing_rope_id {
-                if let Some(rope) = level.ropes.iter().find(|r| r.id == rope_id) {
-                    if players[i].y <= rope.y + 10.0 {
-                        players[i].is_climbing = false;
-                        players[i].climbing_rope_id = None;
-                        players[i].jump();
-                    }
-                }
-            }
-            continue;
-        }
-
-        // 3. Check if unplaced objects need carrying in current section
-        for obj in &level.carry_objects {
-            if obj.section == current_section && !obj.is_placed {
-                if (players[i].x - obj.x).abs() < 30.0 && (players[i].y - obj.y).abs() < 40.0 {
-                    should_interact = true;
-                    target_x = obj.target_x;
-                } else if obj.carried_by.contains(&i) {
-                    target_x = obj.target_x;
-                    should_interact = true;
-                }
-                break;
-            }
-        }
-
-        // Move towards target
-        let diff = target_x - players[i].x;
-        if diff.abs() > 15.0 {
-            players[i].move_horizontal(diff.signum());
-            // If blocked against a wall/ledge while moving towards target, jump over it!
-            if players[i].on_ground && players[i].vx == 0.0 {
-                should_jump = true;
-            }
+        let free_switch = if mech.player_a.is_some_and(|a| a != i) && mech.player_b.is_none() {
+            Some((mech.switch_b.0, mech.switch_b_bounds()))
+        } else if mech.player_b.is_some_and(|b| b != i) && mech.player_a.is_none() {
+            Some((mech.switch_a.0, mech.switch_a_bounds()))
         } else {
-            players[i].stop_horizontal();
+            None
+        };
+        if let Some((switch_x, zone)) = free_switch {
+            if p.bounds().overlaps(&zone) {
+                c.interact = true;
+                return c;
+            }
+            target_x = Some(switch_x);
         }
+    }
 
-        // Jump if near platform edge or obstacle
-        if should_jump && players[i].on_ground {
-            players[i].jump();
+    // 2. Climb a lowered rope the bot is standing at.
+    if p.is_climbing {
+        c.up = true;
+        return c;
+    }
+    if target_x.is_none() {
+        let at_rope = level.ropes.iter().any(|r| {
+            r.is_lowered
+                && (center_x - r.x).abs() < 35.0
+                && p.y > r.y - PLAYER_HEIGHT + 1.0
+                && p.y < r.y + r.length
+        });
+        if at_rope {
+            c.up = true;
+            return c;
         }
+    }
 
-        // Apply interaction for mechanism
-        if should_interact {
-            let mech_idx = (current_section - 1).min(level.mechanisms.len().saturating_sub(1));
-            if let Some(mech) = level.mechanisms.get_mut(mech_idx) {
-                if mech.switch_a_bounds().overlaps(&players[i].bounds()) {
-                    mech.player_a = Some(i);
-                    players[i].holding_switch = Some(mech.id);
-                } else if mech.switch_b_bounds().overlaps(&players[i].bounds()) {
-                    mech.player_b = Some(i);
-                    players[i].holding_switch = Some(mech.id);
-                }
+    // 3. Carry an object of this section that it is holding or standing at.
+    if target_x.is_none() {
+        if let Some(obj) = p
+            .carrying_object
+            .and_then(|id| level.carry_objects.iter().find(|o| o.id == id))
+        {
+            c.interact = true;
+            target_x = Some(obj.target_x + obj.width / 2.0);
+        } else if level.carry_objects.iter().any(|o| {
+            o.section == current_section && o.has_free_grip() && p.bounds().overlaps(&o.bounds())
+        }) {
+            c.interact = true;
+        }
+    }
+
+    // 4. Walk towards the target, and jump if a wall is in the way.
+    if let Some(tx) = target_x {
+        let diff = tx - center_x;
+        if diff.abs() > 12.0 {
+            let dir = diff.signum();
+            c.left = dir < 0.0;
+            c.right = dir > 0.0;
+            let ahead = Rect::new(p.x + dir * 6.0, p.y + 6.0, PLAYER_WIDTH, PLAYER_HEIGHT - 12.0);
+            if p.on_ground && level.platforms.iter().any(|plat| ahead.overlaps(plat)) {
+                c.jump = true;
             }
         }
+    }
+
+    c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mechanisms::{RopeAnchor, SharedMechanism};
+
+    fn level_with_gate() -> Level {
+        Level {
+            platforms: vec![Rect::new(0.0, 500.0, 1000.0, 30.0)],
+            hazards: vec![],
+            ropes: vec![RopeAnchor::new(0, 300.0, 200.0, 300.0)],
+            mechanisms: vec![SharedMechanism::new(
+                0,
+                (100.0, 495.0),
+                (800.0, 495.0),
+                Rect::new(900.0, 400.0, 40.0, 100.0),
+                250.0,
+            )],
+            carry_objects: vec![],
+        }
+    }
+
+    fn disconnected_player() -> Player {
+        let mut p = Player::new(1, "p2", 500.0, 454.0);
+        p.disconnect_timer = Some(5.0);
+        p
+    }
+
+    #[test]
+    fn bot_does_not_take_over_before_grace_period() {
+        let mut players = vec![disconnected_player()];
+
+        for _ in 0..4 {
+            update_disconnect_timers(&mut players, 1.0);
+        }
+
+        assert!(!players[0].is_bot);
+    }
+
+    #[test]
+    fn bot_takes_over_after_grace_period() {
+        let mut players = vec![disconnected_player()];
+
+        for _ in 0..5 {
+            update_disconnect_timers(&mut players, 1.0);
+        }
+
+        assert!(players[0].is_bot);
+        assert_eq!(players[0].disconnect_timer, None);
+    }
+
+    #[test]
+    fn never_connected_player_does_not_become_bot() {
+        let mut players = vec![Player::new(2, "p3", 0.0, 0.0)];
+
+        update_disconnect_timers(&mut players, 60.0);
+
+        assert!(!players[0].is_bot);
+    }
+
+    #[test]
+    fn bot_goes_to_free_lever_when_human_holds_other() {
+        let mut level = level_with_gate();
+        level.mechanisms[0].player_a = Some(0);
+        let mut players = vec![Player::new(0, "p1", 85.0, 454.0), disconnected_player()];
+        players[1].is_bot = true;
+
+        let c = bot_controls(&players, &level, 1, 1);
+
+        assert!(c.right, "lever B is to the right of the bot");
+        assert!(!c.interact);
+    }
+
+    #[test]
+    fn bot_holds_lever_when_standing_on_it() {
+        let mut level = level_with_gate();
+        level.mechanisms[0].player_a = Some(0);
+        let mut players = vec![Player::new(0, "p1", 85.0, 454.0), disconnected_player()];
+        players[1].is_bot = true;
+        players[1].x = 785.0;
+
+        let c = bot_controls(&players, &level, 1, 1);
+
+        assert!(c.interact);
+    }
+
+    #[test]
+    fn bot_climbs_lowered_rope_it_stands_at() {
+        let mut level = level_with_gate();
+        level.ropes[0].is_lowered = true;
+        let mut players = vec![disconnected_player()];
+        players[0].is_bot = true;
+        players[0].x = 285.0;
+
+        let c = bot_controls(&players, &level, 1, 0);
+
+        assert!(c.up);
     }
 }
