@@ -42,7 +42,7 @@ impl Level {
         platforms.push(Rect::new(200.0, 2850.0, 160.0, 20.0));
         platforms.push(Rect::new(720.0, 2850.0, 160.0, 20.0));
 
-        // Central terrace over fishpond (the rope from the high terrace reaches down to it)
+        // Central terrace over fishpond
         platforms.push(Rect::new(380.0, 2760.0, 340.0, 22.0));
 
         // Left & Right Palace scaffolding climbing paths
@@ -52,33 +52,29 @@ impl Level {
         platforms.push(Rect::new(280.0, 2580.0, 200.0, 20.0));
         platforms.push(Rect::new(620.0, 2580.0, 200.0, 20.0));
 
-        // High terrace with Rope Anchor 1. It is 130 px above the platforms
-        // below, higher than anyone can jump: the team needs the rope.
+        // High terrace with Rope Anchor 1
         platforms.push(Rect::new(420.0, 2450.0, 260.0, 22.0));
         ropes.push(RopeAnchor::new(0, 550.0, 2450.0, 300.0));
 
-        // Lead-climber route: narrow wooden pegs on the right side. One player
-        // climbs them alone to reach the scaffold and the high terrace, then
-        // lowers the rope for the rest of the team.
+        // Climbing pegs
         platforms.push(Rect::new(1040.0, 2600.0, 60.0, 16.0));
         platforms.push(Rect::new(1140.0, 2520.0, 60.0, 16.0));
         platforms.push(Rect::new(1000.0, 2440.0, 50.0, 16.0));
 
-        // Scaffolds with the two gate levers (switch A left, switch B right)
+        // Scaffolds with the gate levers
         platforms.push(Rect::new(160.0, 2370.0, 240.0, 20.0));
         platforms.push(Rect::new(700.0, 2370.0, 240.0, 20.0));
 
-        // Steps up to the gate, which sits in the gap of the floor above
+        // Steps up to Gate 1
         platforms.push(Rect::new(410.0, 2300.0, 60.0, 16.0));
         platforms.push(Rect::new(630.0, 2300.0, 60.0, 16.0));
         platforms.push(Rect::new(490.0, 2210.0, 120.0, 18.0));
 
-        // Checkpoint 1 floor. Its only opening (x 480..620) is closed by the gate.
+        // Checkpoint 1 Entrance floor
         platforms.push(Rect::new(0.0, CHECKPOINT_1_Y + 70.0, 480.0, 25.0));
         platforms.push(Rect::new(620.0, CHECKPOINT_1_Y + 70.0, WORLD_WIDTH - 620.0, 25.0));
 
-        // Shared Mechanism 1: two players hold the levers on the scaffolds to
-        // open the portcullis into the Domus.
+        // Shared Mechanism 1: Dual levers to open Portcullis Gate 1 into Domus
         mechanisms.push(SharedMechanism::new(
             0,
             (250.0, 2365.0),
@@ -87,9 +83,7 @@ impl Level {
             CHECKPOINT_1_Y - 140.0,
         ));
 
-        // Historical Markers in Section 1 (Wall, Fishpond, Wildlife Park),
-        // placed in sockets on the checkpoint floor. The wall stone is heavy:
-        // two players must carry it together.
+        // Historical Markers in Section 1 (Wall, Fishpond, Wildlife Park)
         let marker_socket_y = CHECKPOINT_1_Y + 70.0 - 36.0;
         carry_objects.push(
             CarryObject::new(0, "1. Defensive Ring Wall", 1, 120.0, 2650.0, 300.0, marker_socket_y)
@@ -151,7 +145,6 @@ impl Level {
         ));
 
         // Stone Foundation Blocks to position in Domus
-        // Stone blocks are heavy: two players carry each one together.
         carry_objects.push(
             CarryObject::new(3, "Domus Block 25m North", 2, 140.0, 1670.0, 490.0, CHECKPOINT_2_Y + 45.0)
                 .heavy(),
@@ -232,8 +225,6 @@ mod tests {
     use crate::interaction::solid_rects;
     use crate::player::Player;
 
-    /// The Raspberry Pi may run slower than a PC; lower frame rates give
-    /// slightly lower jumps, so check reachability at 30 FPS.
     const DT: f32 = 1.0 / 30.0;
 
     fn platform(level: &Level, x: f32, y: f32) -> Rect {
@@ -244,13 +235,9 @@ mod tests {
             .unwrap_or_else(|| panic!("no platform at ({x}, {y})"))
     }
 
-    /// Simulates a player with the real physics: standing on `from`, jumping
-    /// once and steering towards `to`. True if they end up standing on `to`.
     fn can_reach(solids: &[Rect], from: Rect, to: Rect) -> bool {
         let lo = from.x + 1.0;
         let hi = from.x + from.w - PLAYER_WIDTH - 1.0;
-        // Start at the spot of `from` that is closest to `to` without being
-        // underneath it (where the player would hit their head).
         let start_x = [lo, hi, to.x - PLAYER_WIDTH - 1.0, to.x + to.w + 1.0]
             .into_iter()
             .map(|x| x.clamp(lo, hi))
@@ -263,7 +250,6 @@ mod tests {
 
         let mut p = Player::new(0, "p1", start_x, from.y - PLAYER_HEIGHT);
         p.on_ground = true;
-        // Jump up to a higher platform; just walk off the edge to a lower one.
         if to.y < from.y {
             p.jump();
         }
@@ -276,8 +262,6 @@ mod tests {
             } else {
                 0.0
             };
-            // Like a real player: while still below the target, do not move
-            // underneath it (that only bumps the head); rise first.
             let next_x = p.x + dir * 8.0;
             let would_be_under = next_x + PLAYER_WIDTH > to.x && next_x < to.x + to.w;
             if dir == 0.0 || (would_be_under && p.y + PLAYER_HEIGHT > to.y) {
@@ -311,7 +295,6 @@ mod tests {
     #[test]
     fn section_1_team_route_to_the_rope_is_climbable() {
         let level = Level::build_kaiserpfalz();
-        // Courtyard -> stepping platform -> central terrace (rope bottom).
         assert_route(&level, &[(0.0, 2950.0), (200.0, 2850.0), (380.0, 2760.0)]);
     }
 
@@ -321,13 +304,13 @@ mod tests {
         assert_route(
             &level,
             &[
-                (380.0, 2760.0),  // central terrace
-                (820.0, 2680.0),  // right scaffold
-                (1040.0, 2600.0), // peg 1
-                (1140.0, 2520.0), // peg 2
-                (1000.0, 2440.0), // peg 3
-                (700.0, 2370.0),  // lever scaffold B
-                (420.0, 2450.0),  // high terrace with the rope anchor
+                (380.0, 2760.0),
+                (820.0, 2680.0),
+                (1040.0, 2600.0),
+                (1140.0, 2520.0),
+                (1000.0, 2440.0),
+                (700.0, 2370.0),
+                (420.0, 2450.0),
             ],
         );
     }
@@ -338,10 +321,10 @@ mod tests {
         assert_route(
             &level,
             &[
-                (420.0, 2450.0), // high terrace
-                (160.0, 2370.0), // lever scaffold A
-                (410.0, 2300.0), // step
-                (490.0, 2210.0), // landing under the gate
+                (420.0, 2450.0),
+                (160.0, 2370.0),
+                (410.0, 2300.0),
+                (490.0, 2210.0),
             ],
         );
     }
@@ -366,7 +349,6 @@ mod tests {
         let rope = &level.ropes[0];
         let terrace = platform(&level, 380.0, 2760.0);
 
-        // A player standing on the terrace under the rope touches it.
         let player = Rect::new(rope.x - PLAYER_WIDTH / 2.0, terrace.y - PLAYER_HEIGHT, PLAYER_WIDTH, PLAYER_HEIGHT);
         assert!(player.overlaps(&rope.rope_bounds()));
     }

@@ -232,8 +232,6 @@ fn load_env_var(key: &str) -> Option<String> {
 }
 
 /// Generates a QR code from a URL and returns RGBA pixel data.
-/// The URL is encoded exactly as the relay sent it: the link part of the
-/// path may be case-sensitive, so it is not uppercased.
 fn generate_qr_image(url: &str) -> Option<QrImageData> {
     let code = QrCode::new(url.as_bytes()).ok()?;
     let modules = code.to_colors();

@@ -98,13 +98,6 @@ impl SharedMechanism {
     }
 }
 
-
-/// An object players carry to a target socket.
-///
-/// Light objects (`carriers_needed == 1`) are carried by one player. Heavy
-/// objects (`carriers_needed == 2`) only move while two players hold them
-/// together, at a controlled speed. An object nobody carries falls straight
-/// down onto the nearest platform.
 #[derive(Debug, Clone)]
 pub struct CarryObject {
     pub id: usize,
@@ -154,7 +147,6 @@ impl CarryObject {
         }
     }
 
-    /// Marks the object as heavy: two players must carry it together.
     pub fn heavy(mut self) -> Self {
         self.carriers_needed = 2;
         self
@@ -164,18 +156,14 @@ impl CarryObject {
         self.carriers_needed > 1
     }
 
-    /// True when enough players hold the object for it to move.
     pub fn is_lifted(&self) -> bool {
         !self.carried_by.is_empty() && self.carried_by.len() >= self.carriers_needed
     }
 
-    /// Light objects nobody is holding can be pushed by players and by other
-    /// objects. Heavy and placed objects stay put and block instead.
     pub fn can_be_pushed(&self) -> bool {
         !self.is_placed && !self.is_heavy() && self.carried_by.is_empty()
     }
 
-    /// True when another player may still take hold of the object.
     pub fn has_free_grip(&self) -> bool {
         !self.is_placed && self.carried_by.len() < self.carriers_needed
     }
@@ -193,7 +181,6 @@ impl CarryObject {
         Rect::new(self.target_x - 10.0, self.target_y - 10.0, self.width + 20.0, self.height + 20.0)
     }
 
-    /// Moves the object towards a point, at most `max_x` / `max_y` px per second.
     pub fn move_towards(&mut self, x: f32, y: f32, max_x: f32, max_y: f32, dt: f32) {
         let step_x = (x - self.x).clamp(-max_x * dt, max_x * dt);
         let step_y = (y - self.y).clamp(-max_y * dt, max_y * dt);
@@ -201,15 +188,12 @@ impl CarryObject {
         self.y += step_y;
     }
 
-    /// Lets an object nobody carries fall straight down and land on the
-    /// highest solid surface below it.
     pub fn fall(&mut self, dt: f32, solids: &[Rect]) {
         self.vy = (self.vy + GRAVITY * dt).min(MAX_FALL_SPEED);
         let prev_bottom = self.y + self.height;
         let next_y = self.y + self.vy * dt;
         let next_bottom = next_y + self.height;
 
-        // Objects may start a few pixels inside their platform; allow for that.
         let landing = solids
             .iter()
             .filter(|s| self.x < s.x + s.w && self.x + self.width > s.x)
@@ -226,7 +210,6 @@ impl CarryObject {
         }
     }
 
-    /// Puts a lost object (fell into water or out of the world) back at its start.
     pub fn reset_to_spawn(&mut self) {
         self.x = self.spawn_x;
         self.y = self.spawn_y;

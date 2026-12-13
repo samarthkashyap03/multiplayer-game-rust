@@ -1,10 +1,4 @@
-//! Cooperative gameplay: applies every player's [`Controls`] to the shared
-//! game state (ropes, two-player levers and carried objects) once per frame.
-//!
-//! The game host is the only place where game state changes. Phones only
-//! send button presses, and every interaction is checked here (is the player
-//! close enough, is the lever free, does the object have a free grip) before
-//! it takes effect.
+// Co-op gameplay: ropes, two-player levers and carrying objects.
 
 use macroquad::math::Rect;
 
@@ -17,13 +11,10 @@ use crate::level::Level;
 use crate::mechanisms::CarryObject;
 use crate::player::Player;
 
-/// A player takes part in the game while connected or replaced by a bot.
 pub fn is_active(p: &Player) -> bool {
     p.connected || p.is_bot
 }
 
-/// Everything players and objects collide with: the platforms plus every
-/// gate that is still closed. An open gate is a free passage.
 pub fn solid_rects(level: &Level) -> Vec<Rect> {
     let mut solids = level.platforms.clone();
     solids.extend(
@@ -36,10 +27,6 @@ pub fn solid_rects(level: &Level) -> Vec<Rect> {
     solids
 }
 
-/// Advances one frame of gameplay.
-///
-/// `controls[i]` is what player `i` holds this frame, `prev[i]` what they
-/// held last frame; comparing the two gives button presses and releases.
 pub fn update_playing(
     players: &mut [Player],
     level: &mut Level,
@@ -72,14 +59,10 @@ pub fn update_playing(
     separate_objects(players, level, &walls);
 }
 
-/// True when two rectangles really overlap (touching edges do not count).
 fn strict_overlap(a: &Rect, b: &Rect) -> bool {
     a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
 }
 
-/// What one player collides with: walls, closed gates and every object that
-/// is resting (not lifted). An object the player is already inside, e.g. one
-/// just dropped on them, is ignored until they step out of it.
 fn player_solids(walls: &[Rect], level: &Level, p: &Player) -> Vec<Rect> {
     let pb = p.bounds();
     let mut solids = walls.to_vec();
@@ -94,13 +77,9 @@ fn player_solids(walls: &[Rect], level: &Level, p: &Player) -> Vec<Rect> {
     solids
 }
 
-/// Players walking into a light object push it along. Heavy objects, and
-/// objects stuck against a wall, are not moved here; the player's own
-/// collision then stops them at the object.
 fn push_objects_with_players(players: &[Player], level: &mut Level, walls: &[Rect], dt: f32) {
     for p in players.iter().filter(|p| is_active(p) && !p.is_climbing && p.vx != 0.0) {
         let dx = p.vx * dt;
-        // Body without feet and head, like the player's own wall check.
         let body = |x: f32| Rect::new(x, p.y + 6.0, PLAYER_WIDTH, PLAYER_HEIGHT - 12.0);
         let (now, next) = (body(p.x), body(p.x + dx));
         for j in 0..level.carry_objects.len() {
@@ -117,15 +96,11 @@ fn push_objects_with_players(players: &[Player], level: &mut Level, walls: &[Rec
     }
 }
 
-/// Pushes object `i` sideways by up to `dx`. It stops at walls and at heavy
-/// or placed objects, and pushes other light objects in its way along
-/// (a short chain at most). Returns how far it actually moved.
 fn push_object(objects: &mut [CarryObject], i: usize, dx: f32, walls: &[Rect], depth: usize) -> f32 {
     if dx == 0.0 {
         return 0.0;
     }
     let o = objects[i].bounds();
-    // Slightly shorter than the object, so the floor below is not a wall.
     let body = |x: f32| Rect::new(x, o.y + 2.0, o.w, o.h - 4.0);
     let mut allowed = dx;
 
@@ -160,9 +135,6 @@ fn push_object(objects: &mut [CarryObject], i: usize, dx: f32, walls: &[Rect], d
     allowed
 }
 
-/// Makes sure no two objects overlap. A carried object pushes resting light
-/// objects out of its way; if something heavy, placed or stuck blocks it, the
-/// carried object (and its carriers) are pushed back instead.
 pub fn separate_objects(players: &mut [Player], level: &mut Level, walls: &[Rect]) {
     let n = level.carry_objects.len();
     for i in 0..n {
@@ -202,7 +174,6 @@ pub fn separate_objects(players: &mut [Player], level: &mut Level, walls: &[Rect
     }
 }
 
-/// Turns one player's controls into movement, climbing, jumping and interaction.
 pub fn apply_controls(
     idx: usize,
     c: Controls,
@@ -217,7 +188,6 @@ pub fn apply_controls(
 
     let p = &mut players[idx];
 
-    // 1. Grab a rope only when the player asks to climb.
     let mut grabbed = false;
     if !p.is_climbing {
         let dir = c.vertical();
@@ -226,7 +196,6 @@ pub fn apply_controls(
         }
     }
 
-    // 2. Move: climb on a rope, walk otherwise.
     if p.is_climbing {
         let dir = c.vertical();
         if dir == 0.0 {
@@ -246,15 +215,12 @@ pub fn apply_controls(
         }
     }
 
-    // 3. Jump on the press, not while held. On the keyboard "up" also means
-    //    jump, so a press that grabbed a rope, or climbs on one, is not a jump.
     let jump_pressed = c.jump && !prev.jump;
     let up_pressed = c.up && !prev.up;
     if jump_pressed && !grabbed && !(p.is_climbing && up_pressed) {
         p.jump();
     }
 
-    // 4. Interact: press to start, release to let go.
     if c.interact && !prev.interact {
         press_interact(idx, players, level);
     } else if !c.interact && prev.interact {
@@ -262,17 +228,13 @@ pub fn apply_controls(
     }
 }
 
-/// The interact button was pressed. In order of priority:
-/// toggle a rope anchor, take hold of an object, take hold of a lever.
 pub fn press_interact(idx: usize, players: &mut [Player], level: &mut Level) {
     let pb = players[idx].bounds();
 
-    // a) Rope anchor: lower or raise the rope.
     if let Some(rope) = level.ropes.iter_mut().find(|r| pb.overlaps(&r.anchor_bounds())) {
         let someone_climbing = players
             .iter()
             .any(|p| p.is_climbing && p.climbing_rope_id == Some(rope.id));
-        // Never pull a rope away from under a teammate who is climbing it.
         if !(rope.is_lowered && someone_climbing) {
             rope.is_lowered = !rope.is_lowered;
             rope.activated_by = Some(idx);
@@ -280,7 +242,6 @@ pub fn press_interact(idx: usize, players: &mut [Player], level: &mut Level) {
         return;
     }
 
-    // b) Object: take hold of it if it still has a free grip.
     if players[idx].carrying_object.is_none()
         && let Some(obj) = level
             .carry_objects
@@ -292,7 +253,6 @@ pub fn press_interact(idx: usize, players: &mut [Player], level: &mut Level) {
             return;
         }
 
-    // c) Lever: take hold of a free switch the player is standing at.
     for mech in level.mechanisms.iter_mut().filter(|m| !m.is_open) {
         if mech.player_a.is_none() && pb.overlaps(&mech.switch_a_bounds()) {
             mech.player_a = Some(idx);
@@ -307,7 +267,6 @@ pub fn press_interact(idx: usize, players: &mut [Player], level: &mut Level) {
     }
 }
 
-/// The interact button was released: let go of any object and lever.
 pub fn release_interact(idx: usize, players: &mut [Player], level: &mut Level) {
     if let Some(obj_id) = players[idx].carrying_object.take()
         && let Some(obj) = level.carry_objects.iter_mut().find(|o| o.id == obj_id) {
@@ -324,8 +283,6 @@ pub fn release_interact(idx: usize, players: &mut [Player], level: &mut Level) {
         }
 }
 
-/// Keeps a lever held only while its player is active, still holding it and
-/// still standing in the switch zone; then advances every mechanism.
 pub fn update_levers(players: &mut [Player], level: &mut Level, dt: f32) {
     for mech in &mut level.mechanisms {
         let zones = [mech.switch_a_bounds(), mech.switch_b_bounds()];
@@ -348,10 +305,8 @@ pub fn update_levers(players: &mut [Player], level: &mut Level, dt: f32) {
     }
 }
 
-/// Moves carried objects with their carriers and lets dropped objects fall.
 pub fn update_carry_objects(players: &mut [Player], level: &mut Level, solids: &[Rect], dt: f32) {
     let hazards = level.hazards.clone();
-    // Resting objects, so a falling object can land on top of another one.
     let resting: Vec<(usize, Rect)> = level
         .carry_objects
         .iter()
@@ -364,7 +319,6 @@ pub fn update_carry_objects(players: &mut [Player], level: &mut Level, solids: &
             continue;
         }
 
-        // A carrier keeps their grip only while active and close enough.
         let (ox, oy) = obj.center();
         let mut lost_grip = Vec::new();
         obj.carried_by.retain(|&pi| {
@@ -386,7 +340,6 @@ pub fn update_carry_objects(players: &mut [Player], level: &mut Level, solids: &
         }
 
         if obj.is_lifted() {
-            // Hold the object at chest height, between all carriers.
             let n = obj.carried_by.len() as f32;
             let (sum_x, sum_y) = obj.carried_by.iter().fold((0.0, 0.0), |(sx, sy), &pi| {
                 let p = &players[pi];
@@ -412,7 +365,6 @@ pub fn update_carry_objects(players: &mut [Player], level: &mut Level, solids: &
                 }
             }
         } else {
-            // Not lifted (nobody, or only one of two carriers): it rests or falls.
             let mut below = solids.to_vec();
             below.extend(resting.iter().filter(|(id, _)| *id != obj.id).map(|(_, r)| *r));
             obj.fall(dt, &below);
@@ -437,14 +389,6 @@ mod tests {
 
     const DT: f32 = 1.0 / 60.0;
 
-    /// A small test world: a floor, a high ledge with a rope, a two-lever gate.
-    ///
-    /// ```text
-    ///   ledge y=200 (x 400..600), rope anchor at x=500, rope length 300
-    ///   floor y=500 (x 0..1000)
-    ///   levers A at x=100 and B at x=800 on the floor
-    ///   gate door at x 900..940, y 400..500 (blocks the right end of the floor)
-    /// ```
     fn test_level() -> Level {
         Level {
             platforms: vec![
@@ -471,7 +415,6 @@ mod tests {
         p
     }
 
-    /// Runs the game for `seconds` with fixed controls; `prev` starts all released.
     fn run(players: &mut [Player], level: &mut Level, controls: &[Controls], seconds: f32) {
         let mut prev = vec![Controls::default(); players.len()];
         let frames = (seconds / DT).round() as usize;
@@ -484,8 +427,6 @@ mod tests {
     fn interact() -> Controls {
         Controls { interact: true, ..Default::default() }
     }
-
-    // ---------------------------------------------------------------- levers
 
     #[test]
     fn two_players_open_gate_together() {
@@ -529,7 +470,6 @@ mod tests {
         let mut players = vec![player_at(0, 85.0, 500.0)];
         run(&mut players, &mut level, &[interact()], 0.1);
 
-        // One frame where the button goes from held to released.
         update_playing(&mut players, &mut level, &[Controls::default()], &[interact()], DT);
 
         assert_eq!(level.mechanisms[0].player_a, None);
@@ -559,8 +499,6 @@ mod tests {
         assert!(players[0].x > 940.0);
     }
 
-    // ----------------------------------------------------------------- ropes
-
     #[test]
     fn interact_at_anchor_lowers_rope() {
         let mut level = test_level();
@@ -575,7 +513,6 @@ mod tests {
     #[test]
     fn rope_assist_lets_teammate_climb_up() {
         let mut level = test_level();
-        // P1 on the ledge at the anchor, P2 on the floor below the rope.
         let mut players = vec![player_at(0, 485.0, 200.0), player_at(1, 485.0, 500.0)];
         run(&mut players, &mut level, &[interact(), Controls::default()], 0.1);
         assert!(level.ropes[0].is_lowered);
@@ -583,7 +520,6 @@ mod tests {
         let climb = Controls { up: true, ..Default::default() };
         run(&mut players, &mut level, &[Controls::default(), climb], 3.0);
 
-        // P2 reached the top, stands on the ledge and is not stuck on the rope.
         assert!(!players[1].is_climbing);
         assert!(players[1].on_ground);
         assert_eq!(players[1].y, 200.0 - PLAYER_HEIGHT);
@@ -617,9 +553,6 @@ mod tests {
         assert!(players[0].x > 600.0);
     }
 
-    // -------------------------------------------------------------- carrying
-
-    /// A light marker and a heavy stone resting on the floor at `x`.
     fn level_with(objects: Vec<CarryObject>) -> Level {
         let mut level = test_level();
         level.carry_objects = objects;
@@ -644,7 +577,6 @@ mod tests {
 
     #[test]
     fn interact_next_to_object_picks_it_up() {
-        // The player's right side touches the marker.
         let mut level = level_with(vec![marker(0, 330.0)]);
         let mut players = vec![player_at(0, 300.0, 500.0)];
 
@@ -676,7 +608,6 @@ mod tests {
 
         assert_eq!(players[0].carrying_object, None);
         assert!(level.carry_objects[0].carried_by.is_empty());
-        // It fell back down onto the floor.
         assert_eq!(level.carry_objects[0].y, 500.0 - 36.0);
     }
 
@@ -713,8 +644,6 @@ mod tests {
         assert!(players[0].vx < crate::constants::MOVE_SPEED);
     }
 
-    // ------------------------------------------------------------- solidity
-
     #[test]
     fn walking_player_pushes_light_object() {
         let mut level = level_with(vec![marker(0, 330.0)]);
@@ -724,7 +653,6 @@ mod tests {
 
         let obj = &level.carry_objects[0];
         assert!(obj.x > 400.0, "marker was pushed along");
-        // Player and marker touch but never overlap.
         assert!(players[0].x + PLAYER_WIDTH <= obj.x + 0.01);
     }
 
@@ -741,7 +669,6 @@ mod tests {
 
     #[test]
     fn pushed_object_stops_at_closed_gate_and_blocks_player() {
-        // The closed gate door spans x 900..940 on the floor.
         let mut level = level_with(vec![marker(0, 830.0)]);
         let mut players = vec![player_at(0, 790.0, 500.0)];
 
@@ -791,7 +718,7 @@ mod tests {
     #[test]
     fn dropped_object_lands_on_top_of_another_object() {
         let mut level = level_with(vec![marker(0, 300.0), marker(1, 300.0)]);
-        level.carry_objects[1].y = 300.0; // held high above the first one
+        level.carry_objects[1].y = 300.0;
 
         run(&mut [], &mut level, &[], 1.0);
 
@@ -802,7 +729,6 @@ mod tests {
     #[test]
     fn player_can_stand_on_an_object() {
         let mut level = level_with(vec![stone(0, 300.0)]);
-        // Player falls onto the stone from above.
         let mut players = vec![player_at(0, 303.0, 400.0)];
         players[0].on_ground = false;
 
@@ -815,15 +741,13 @@ mod tests {
     #[test]
     fn object_dropped_on_a_player_does_not_trap_them() {
         let mut level = level_with(vec![marker(0, 300.0)]);
-        let mut players = vec![player_at(0, 300.0, 500.0)]; // inside the marker
+        let mut players = vec![player_at(0, 300.0, 500.0)];
 
         run(&mut players, &mut level, &[walk_right()], 0.5);
 
         assert_eq!(players[0].y + PLAYER_HEIGHT, 500.0, "still on the floor");
         assert!(players[0].x > 340.0, "walked out of it");
     }
-
-    // ------------------------------------------------------------- movement
 
     #[test]
     fn a_button_makes_player_jump() {

@@ -1,8 +1,4 @@
-//! Helper bots for disconnected players.
-//!
-//! A bot does not change the game state directly. It only decides which
-//! buttons to "hold" ([`Controls`]), exactly like a phone or keyboard, so it
-//! goes through the same rules as a human player.
+// Bot that plays for a disconnected player.
 
 use macroquad::math::Rect;
 
@@ -11,9 +7,6 @@ use crate::input::Controls;
 use crate::level::Level;
 use crate::player::Player;
 
-/// Counts down the reconnect grace period of disconnected players and hands
-/// their character to a bot when it runs out. Players that never connected
-/// have no timer and never get a bot.
 pub fn update_disconnect_timers(players: &mut [Player], dt: f32) {
     for p in players.iter_mut() {
         if p.connected || p.is_bot {
@@ -29,20 +22,18 @@ pub fn update_disconnect_timers(players: &mut [Player], dt: f32) {
     }
 }
 
-/// Decides what bot player `i` does this frame.
 pub fn bot_controls(players: &[Player], level: &Level, current_section: usize, i: usize) -> Controls {
     let p = &players[i];
     let mut c = Controls::default();
     let center_x = p.x + PLAYER_WIDTH / 2.0;
     let mut target_x: Option<f32> = None;
 
-    // 1. Help a teammate with this section's two-player lever.
     let mech_idx = current_section
         .saturating_sub(1)
         .min(level.mechanisms.len().saturating_sub(1));
     if let Some(mech) = level.mechanisms.get(mech_idx).filter(|m| !m.is_open) {
         if p.holding_switch == Some(mech.id) {
-            c.interact = true; // keep holding until the gate opens
+            c.interact = true;
             return c;
         }
         let free_switch = if mech.player_a.is_some_and(|a| a != i) && mech.player_b.is_none() {
@@ -61,7 +52,6 @@ pub fn bot_controls(players: &[Player], level: &Level, current_section: usize, i
         }
     }
 
-    // 2. Climb a lowered rope the bot is standing at.
     if p.is_climbing {
         c.up = true;
         return c;
@@ -79,7 +69,6 @@ pub fn bot_controls(players: &[Player], level: &Level, current_section: usize, i
         }
     }
 
-    // 3. Carry an object of this section that it is holding or standing at.
     if target_x.is_none() {
         if let Some(obj) = p
             .carrying_object
@@ -94,7 +83,6 @@ pub fn bot_controls(players: &[Player], level: &Level, current_section: usize, i
         }
     }
 
-    // 4. Walk towards the target, and jump if a wall is in the way.
     if let Some(tx) = target_x {
         let diff = tx - center_x;
         if diff.abs() > 12.0 {

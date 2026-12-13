@@ -73,7 +73,6 @@ async fn main() {
         }
     };
 
-    // Also print every phone link in full, in case a QR code does not scan.
     if let Some(ref net_mgr) = net {
         println!("Phone controller links:");
         for slot in slots {
@@ -149,7 +148,7 @@ async fn main() {
             }
         }
 
-        // 2. Player 2 can join on the PC keyboard (J/L/I/K/O)
+        // 2. Local Keyboard Controls (PC Fallback)
         if !players[1].connected && !players[1].is_bot && input::keyboard_player2_pressed() {
             players[1].connected = true;
         }
@@ -169,8 +168,6 @@ async fn main() {
             }
 
             GameState::Playing => {
-                // Gather every player's controls (phone + keyboard, or bot),
-                // then apply them all in one place.
                 let controls = gather_controls(&players, &level, &phone_buttons, current_section);
                 interaction::update_playing(&mut players, &mut level, &controls, &prev_controls, dt);
                 prev_controls = controls;
@@ -259,7 +256,6 @@ async fn main() {
                         p.y = SECTION_1_START_Y;
                         p.vx = 0.0;
                         p.vy = 0.0;
-                        // The level is rebuilt, so drop every link into the old one.
                         p.last_safe_pos = (p.x, p.y);
                         p.carrying_object = None;
                         p.holding_switch = None;
@@ -274,9 +270,6 @@ async fn main() {
     }
 }
 
-/// Builds this frame's controls for every player. A connected player is
-/// controlled by their phone and, for P1/P2, also by the PC keyboard; a bot
-/// decides for a disconnected player; anyone else holds nothing.
 fn gather_controls(
     players: &[Player],
     level: &Level,

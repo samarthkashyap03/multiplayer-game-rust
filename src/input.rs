@@ -1,10 +1,4 @@
-//! Player controls.
-//!
-//! Every input source (smartphone, keyboard, bot) is turned into the same
-//! [`Controls`] value: "which buttons is this player holding right now".
-//! The game then applies all players' controls in one place
-//! (`interaction::update_playing`), so phones and keyboard can never fight
-//! over the same character.
+// Player controls from phones, keyboard and bots.
 
 use macroquad::input::{is_key_down, is_key_pressed, KeyCode};
 
@@ -12,7 +6,6 @@ use crate::protocol::Button;
 
 pub const MAX_PLAYERS: usize = 4;
 
-/// What one player is holding down during the current frame.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Controls {
     pub left: bool,
@@ -24,7 +17,6 @@ pub struct Controls {
 }
 
 impl Controls {
-    /// Combines two input sources: a button counts as held if either holds it.
     pub fn merge(self, other: Controls) -> Controls {
         Controls {
             left: self.left || other.left,
@@ -36,19 +28,15 @@ impl Controls {
         }
     }
 
-    /// -1 for left, +1 for right, 0 for none or both.
     pub fn horizontal(&self) -> f32 {
         (self.right as i32 - self.left as i32) as f32
     }
 
-    /// -1 for up, +1 for down, 0 for none or both.
     pub fn vertical(&self) -> f32 {
         (self.down as i32 - self.up as i32) as f32
     }
 }
 
-/// The buttons each smartphone is holding, rebuilt from the relay's
-/// press/release edges.
 #[derive(Debug, Default)]
 pub struct PhoneButtons {
     held: [[bool; Button::ALL.len()]; MAX_PLAYERS],
@@ -61,7 +49,6 @@ impl PhoneButtons {
         }
     }
 
-    /// Releases every button of a player, e.g. when their phone disconnects.
     pub fn release_all(&mut self, player: usize) {
         if let Some(slot) = self.held.get_mut(player) {
             *slot = [false; Button::ALL.len()];
@@ -75,7 +62,6 @@ impl PhoneButtons {
         }
     }
 
-    /// Phone layout: D-pad moves and climbs, A jumps, B or X interacts.
     pub fn controls(&self, player: usize) -> Controls {
         Controls {
             left: self.is_held(player, Button::Left),
@@ -92,7 +78,6 @@ fn button_index(button: Button) -> Option<usize> {
     Button::ALL.iter().position(|b| *b == button)
 }
 
-/// Quiz answer selected by a phone button at a checkpoint (A, B, X, Y = 1–4).
 pub fn quiz_answer_for_button(button: Button) -> Option<usize> {
     match button {
         Button::A => Some(0),
@@ -103,11 +88,6 @@ pub fn quiz_answer_for_button(button: Button) -> Option<usize> {
     }
 }
 
-/// Local keyboard controls (PC fallback) for player 1 and player 2.
-///
-/// P1: A/D or arrows move, W/Up jumps or climbs, S/Down climbs down,
-///     Space jumps, E interacts.
-/// P2: J/L move, I jumps or climbs, K climbs down, O interacts.
 pub fn keyboard_controls(player: usize) -> Controls {
     match player {
         0 => Controls {
@@ -132,14 +112,12 @@ pub fn keyboard_controls(player: usize) -> Controls {
     }
 }
 
-/// True when any player-2 key is pressed; used to let P2 join on the keyboard.
 pub fn keyboard_player2_pressed() -> bool {
     [KeyCode::J, KeyCode::L, KeyCode::I, KeyCode::K, KeyCode::O]
         .into_iter()
         .any(is_key_pressed)
 }
 
-/// Quiz answer selected by player 1 on the keyboard (1–4 or A/B/X/Y).
 pub fn keyboard_quiz_answer() -> Option<usize> {
     if is_key_pressed(KeyCode::Key1) || is_key_pressed(KeyCode::A) {
         Some(0)

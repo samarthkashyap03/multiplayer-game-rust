@@ -153,13 +153,11 @@ pub fn render_world(
         } else if obj.is_lifted() {
             GOLD_ACCENT
         } else if !obj.carried_by.is_empty() {
-            // Heavy object held by one player: waiting for a partner.
             Color::new(0.95, 0.60, 0.25, 1.0)
         } else {
             PARCHMENT
         };
 
-        // Carry ropes from each carrier's hands to the object.
         for &pi in &obj.carried_by {
             if let Some(p) = players.get(pi) {
                 draw_line(
@@ -177,7 +175,6 @@ pub fn render_world(
         draw_rectangle_lines(obj.x, obj_sy, obj.width, obj.height, 2.0, BLACK);
         draw_text(&format!("#{}", obj.id + 1), obj.x + 8.0, obj_sy + 24.0, 18.0, BLACK);
         if obj.is_heavy() && !obj.is_placed {
-            // "x2": this object needs two carriers.
             draw_text("x2", obj.x + 20.0, obj_sy - 4.0, 16.0, GOLD_ACCENT);
         }
     }

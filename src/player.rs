@@ -110,13 +110,6 @@ impl Player {
         self.vy = 0.0;
     }
 
-    /// Grabs a lowered rope the player is touching, but only when the player
-    /// wants to climb (`dir` < 0: up, > 0: down). Touching a rope alone does
-    /// nothing, so walking past a rope never pulls the player onto it.
-    ///
-    /// A player already standing at the top cannot grab the rope by pressing
-    /// up (that would snap them back onto the rope forever), and a player at
-    /// the bottom cannot grab it by pressing down. Returns true if grabbed.
     pub fn try_grab_rope(&mut self, ropes: &[RopeAnchor], dir: f32) -> bool {
         if self.is_climbing || dir == 0.0 {
             return false;
@@ -130,10 +123,10 @@ impl Player {
             let top_y = rope.y - PLAYER_HEIGHT;
             let bottom_y = (rope.y + rope.length - PLAYER_HEIGHT).max(top_y);
             if dir < 0.0 && self.y <= top_y + 1.0 {
-                continue; // already at the top
+                continue;
             }
             if dir > 0.0 && self.y >= bottom_y - 1.0 {
-                continue; // already at the bottom
+                continue;
             }
 
             self.x = rope.x - PLAYER_WIDTH / 2.0;
@@ -194,9 +187,6 @@ impl Player {
         }
 
         for platform in platforms {
-            // The rope hangs through a gap in its own anchor ledge, so that
-            // ledge is neither a ceiling (climbing up) nor a floor (climbing
-            // down from the top) for the climber.
             let is_anchor_ledge = (platform.y - rope.y).abs() < 1.0
                 && rope.x >= platform.x
                 && rope.x <= platform.x + platform.w;
@@ -374,7 +364,6 @@ mod tests {
 
     #[test]
     fn player_at_rope_top_is_not_pulled_back_onto_rope() {
-        // Standing on the anchor ledge, feet touching the top of the rope.
         let mut player = Player::new(0, "p1", 485.0, 100.0 - PLAYER_HEIGHT);
 
         assert!(!player.try_grab_rope(&[test_rope()], -1.0));
