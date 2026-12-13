@@ -169,6 +169,12 @@ impl CarryObject {
         !self.carried_by.is_empty() && self.carried_by.len() >= self.carriers_needed
     }
 
+    /// Light objects nobody is holding can be pushed by players and by other
+    /// objects. Heavy and placed objects stay put and block instead.
+    pub fn can_be_pushed(&self) -> bool {
+        !self.is_placed && !self.is_heavy() && self.carried_by.is_empty()
+    }
+
     /// True when another player may still take hold of the object.
     pub fn has_free_grip(&self) -> bool {
         !self.is_placed && self.carried_by.len() < self.carriers_needed
