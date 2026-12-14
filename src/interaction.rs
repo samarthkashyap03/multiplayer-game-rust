@@ -229,6 +229,11 @@ pub fn apply_controls(
 }
 
 pub fn press_interact(idx: usize, players: &mut [Player], level: &mut Level) {
+    if players[idx].carrying_object.is_some() {
+        drop_object(idx, players, level);
+        return;
+    }
+
     let pb = players[idx].bounds();
 
     if let Some(rope) = level.ropes.iter_mut().find(|r| pb.overlaps(&r.anchor_bounds())) {
@@ -242,16 +247,15 @@ pub fn press_interact(idx: usize, players: &mut [Player], level: &mut Level) {
         return;
     }
 
-    if players[idx].carrying_object.is_none()
-        && let Some(obj) = level
-            .carry_objects
-            .iter_mut()
-            .find(|o| o.has_free_grip() && pb.overlaps(&o.bounds()))
-        {
-            obj.carried_by.push(idx);
-            players[idx].carrying_object = Some(obj.id);
-            return;
-        }
+    if let Some(obj) = level
+        .carry_objects
+        .iter_mut()
+        .find(|o| o.has_free_grip() && pb.overlaps(&o.bounds()))
+    {
+        obj.carried_by.push(idx);
+        players[idx].carrying_object = Some(obj.id);
+        return;
+    }
 
     for mech in level.mechanisms.iter_mut().filter(|m| !m.is_open) {
         if mech.player_a.is_none() && pb.overlaps(&mech.switch_a_bounds()) {
@@ -267,11 +271,15 @@ pub fn press_interact(idx: usize, players: &mut [Player], level: &mut Level) {
     }
 }
 
-pub fn release_interact(idx: usize, players: &mut [Player], level: &mut Level) {
+pub fn drop_object(idx: usize, players: &mut [Player], level: &mut Level) {
     if let Some(obj_id) = players[idx].carrying_object.take()
-        && let Some(obj) = level.carry_objects.iter_mut().find(|o| o.id == obj_id) {
-            obj.carried_by.retain(|&c| c != idx);
-        }
+        && let Some(obj) = level.carry_objects.iter_mut().find(|o| o.id == obj_id)
+    {
+        obj.carried_by.retain(|&c| c != idx);
+    }
+}
+
+pub fn release_interact(idx: usize, players: &mut [Player], level: &mut Level) {
     if let Some(mech_id) = players[idx].holding_switch.take()
         && let Some(mech) = level.mechanisms.iter_mut().find(|m| m.id == mech_id) {
             if mech.player_a == Some(idx) {
@@ -598,17 +606,43 @@ mod tests {
     }
 
     #[test]
-    fn releasing_interact_drops_object() {
+    fn object_stays_carried_after_releasing_button() {
         let mut level = level_with(vec![marker(0, 330.0)]);
         let mut players = vec![player_at(0, 300.0, 500.0)];
         run(&mut players, &mut level, &[interact()], 0.1);
 
+        update_playing(&mut players, &mut level, &[walk_right()], &[interact()], DT);
+        run(&mut players, &mut level, &[walk_right()], 0.5);
+
+        assert_eq!(players[0].carrying_object, Some(0));
+        assert!(level.carry_objects[0].x > 400.0);
+    }
+
+    #[test]
+    fn pressing_interact_again_drops_object() {
+        let mut level = level_with(vec![marker(0, 330.0)]);
+        let mut players = vec![player_at(0, 300.0, 500.0)];
+        run(&mut players, &mut level, &[interact()], 0.1);
         update_playing(&mut players, &mut level, &[Controls::default()], &[interact()], DT);
+
+        run(&mut players, &mut level, &[interact()], DT);
         run(&mut players, &mut level, &[Controls::default()], 1.0);
 
         assert_eq!(players[0].carrying_object, None);
         assert!(level.carry_objects[0].carried_by.is_empty());
         assert_eq!(level.carry_objects[0].y, 500.0 - 36.0);
+    }
+
+    #[test]
+    fn heavy_object_lifts_after_both_players_press_once() {
+        let mut level = level_with(vec![stone(0, 340.0)]);
+        let mut players = vec![player_at(0, 310.0, 500.0), player_at(1, 310.0, 500.0)];
+        run(&mut players, &mut level, &[interact(), Controls::default()], DT);
+        assert!(!level.carry_objects[0].is_lifted());
+
+        run(&mut players, &mut level, &[Controls::default(), interact()], DT);
+
+        assert!(level.carry_objects[0].is_lifted());
     }
 
     #[test]
